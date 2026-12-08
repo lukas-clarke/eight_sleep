@@ -13,10 +13,6 @@ import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import (
-    ATTR_HW_VERSION,
-    ATTR_MANUFACTURER,
-    ATTR_MODEL,
-    ATTR_SW_VERSION,
     CONF_PASSWORD,
     CONF_USERNAME,
     CONF_CLIENT_ID,
@@ -32,7 +28,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.httpx_client import get_async_client
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.typing import UNDEFINED, ConfigType
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -197,13 +193,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     dev_reg = dr.async_get(hass)
     assert eight.device_data
     device_data = {
-        ATTR_MANUFACTURER: "Eight Sleep",
-        ATTR_MODEL: eight.device_data.get("modelString", UNDEFINED),
-        ATTR_HW_VERSION: eight.device_data.get("sensorInfo", {}).get(
-            "hwRevision", UNDEFINED
-        ),
-        ATTR_SW_VERSION: eight.device_data.get("firmwareVersion", UNDEFINED),
+        "manufacturer": "Eight Sleep",
+        "model": eight.device_data.get("modelString"),
+        "hw_version": eight.device_data.get("sensorInfo", {}).get("hwRevision"),
+        "sw_version": eight.device_data.get("firmwareVersion"),
     }
+    # Leave out what the API did not report, so the registry keeps its current
+    # value, as passing UNDEFINED did. `Undefined` replaced UNDEFINED in 2026.12.
+    device_data = {key: value for key, value in device_data.items() if value is not None}
     hub_device = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, _get_device_unique_id(eight))},
@@ -228,10 +225,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if eight.base_user:
         base_hardware_info = eight.base_user.base_data.get("hardwareInfo") or {}
         base_device_data = {
-            ATTR_MANUFACTURER: "Eight Sleep",
-            ATTR_MODEL: base_hardware_info.get('sku'),
-            ATTR_HW_VERSION: base_hardware_info.get('hardwareVersion'),
-            ATTR_SW_VERSION: base_hardware_info.get('softwareVersion'),
+            "manufacturer": "Eight Sleep",
+            "model": base_hardware_info.get('sku'),
+            "hw_version": base_hardware_info.get('hardwareVersion'),
+            "sw_version": base_hardware_info.get('softwareVersion'),
         }
 
         dev_reg.async_get_or_create(
