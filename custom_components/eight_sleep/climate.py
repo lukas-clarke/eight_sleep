@@ -86,6 +86,8 @@ class EightSleepThermostat(EightSleepBaseEntity, ClimateEntity, RestoreEntity):
     _attr_name = "Climate"
     _attr_hvac_modes = [HVACMode.HEAT_COOL, HVACMode.OFF]
     _attr_target_temperature_step = TEMP_STEP
+    # ClimateEntity only provides this default from HA 2026.12.
+    _attr_native_target_temperature: float | None = None
     _attr_supported_features = (
         ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TURN_OFF

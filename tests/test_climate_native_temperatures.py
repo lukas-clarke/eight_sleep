@@ -63,3 +63,19 @@ def test_the_pillow_serves_both_names():
     assert target is not None
     assert EightSleepPillowThermostat.temperature_unit.fget(entity) == unit
     assert EightSleepPillowThermostat.target_temperature.fget(entity) == target
+
+
+def test_a_new_thermostat_for_a_side_that_is_off_has_no_target():
+    # Before 2026.12, ClimateEntity has no `_attr_native_target_temperature`
+    # default, so a real entity (not a MagicMock) must define it itself.
+    user = MagicMock()
+    user.bed_state_type = "off"
+    user.corrected_side_for_key = "left"
+    user.get_autopilot_target_temp.return_value = None
+    eight = MagicMock()
+    eight.device_data = {}
+    entity = EightSleepThermostat(
+        MagicMock(), MagicMock(), eight, user, "bed_state", hass_in("°C")
+    )
+
+    assert entity.target_temperature is None
