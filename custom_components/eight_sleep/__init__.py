@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
@@ -37,6 +38,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
+    UpdateFailed,
 )
 
 from .const import DOMAIN, NAME_MAP
@@ -72,6 +74,25 @@ CONFIG_SCHEMA = vol.Schema(
     },
     extra=vol.ALLOW_EXTRA,
 )
+
+
+def _update_failed_on_request_error(
+    update: Callable[[], Awaitable[None]],
+) -> Callable[[], Awaitable[None]]:
+    """Report a failed API request to the coordinator as UpdateFailed.
+
+    The coordinator logs any other exception as "Unexpected error" with a full
+    traceback on every failed refresh. UpdateFailed is logged once as a single
+    line, then "recovered" when a refresh succeeds again.
+    """
+
+    async def _update() -> None:
+        try:
+            await update()
+        except RequestError as err:
+            raise UpdateFailed(str(err)) from err
+
+    return _update
 
 
 @dataclass
@@ -158,21 +179,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER,
         name=f"{DOMAIN}_device",
         update_interval=DEVICE_SCAN_INTERVAL,
-        update_method=eight.update_device_data,
+        update_method=_update_failed_on_request_error(eight.update_device_data),
     )
     user_coordinator: DataUpdateCoordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
         name=f"{DOMAIN}_user",
         update_interval=USER_SCAN_INTERVAL,
-        update_method=eight.update_user_data,
+        update_method=_update_failed_on_request_error(eight.update_user_data),
     )
     base_coordinator: DataUpdateCoordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
         name=f"{DOMAIN}_base",
         update_interval=BASE_SCAN_INTERVAL,
-        update_method=eight.update_base_data,
+        update_method=_update_failed_on_request_error(eight.update_base_data),
     )
     await device_coordinator.async_config_entry_first_refresh()
     await user_coordinator.async_config_entry_first_refresh()
@@ -186,7 +207,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER,
             name=f"{DOMAIN}_speaker",
             update_interval=SPEAKER_SCAN_INTERVAL,
-            update_method=eight.update_speaker_data,
+            update_method=_update_failed_on_request_error(eight.update_speaker_data),
         )
         await speaker_coordinator.async_config_entry_first_refresh()
 
