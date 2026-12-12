@@ -66,6 +66,11 @@ MAX_TEMP_F = 110
 MIN_TEMP_C = 13
 MAX_TEMP_C = 44
 
+# errorType values the API returns for passing device conditions rather than
+# failures: the pod briefly unreachable from the cloud (404), and the base's
+# movement sensor tripped until the frame is flat again (409).
+TRANSIENT_ERROR_TYPES = frozenset({"PodOffline", "ProxTrigger"})
+
 RAW_TO_CELSIUS_MAP = {
     -100: 13,
     -97: 14,
