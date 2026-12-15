@@ -81,3 +81,16 @@ async def test_sides_and_base_link_to_the_hub(version, link):
 @pytest.mark.asyncio
 async def test_hub_link_matches_installed_device_registry():
     await register_devices(create_autospec(dr.DeviceRegistry, instance=True))
+
+
+@pytest.mark.asyncio
+async def test_the_hub_gets_only_the_fields_the_api_sent():
+    """A field the API did not send is left out, so the registry keeps it."""
+    registry = MagicMock()
+    await register_devices(registry)
+
+    hub = registry.async_get_or_create.call_args_list[0].kwargs
+    assert hub["manufacturer"] == "Eight Sleep"
+    assert hub["model"] == "Pod"
+    assert "hw_version" not in hub
+    assert "sw_version" not in hub
