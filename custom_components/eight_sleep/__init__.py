@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 import logging
 
+import httpx
+
 from .pyEight.eight import EightSleep
 from .pyEight.exceptions import RequestError
 from .pyEight.user import EightUser
@@ -164,7 +166,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Authenticate, build sensors
     try:
         success = await eight.start()
-    except RequestError as err:
+    except (RequestError, httpx.ConnectError, httpx.TimeoutException) as err:
         raise ConfigEntryNotReady from err
     if not success:
         # Authentication failed, cannot continue
