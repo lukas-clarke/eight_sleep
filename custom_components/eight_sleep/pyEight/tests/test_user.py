@@ -396,6 +396,41 @@ class TestEightUserBase(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.user.has_pillow)
         self.assertEqual(self.user.pillow_level, 5)
 
+    async def test_explicit_solo_pillow(self):
+        """A solo pillow must still belong to the configured Pod and user."""
+        self.user.side = "solo"
+        resp = _pillow_resp()
+        for entry in resp["devices"]:
+            entry["device"]["side"] = "solo"
+        self.mock_eight_device.api_request = AsyncMock(return_value=resp)
+
+        await self.user.update_pillow_data()
+
+        self.assertTrue(self.user.has_pillow)
+        self.assertEqual(self.user.pillow_level, 10)
+        self.assertEqual(self.user.pillow_state, "smart:bedtime")
+        for side in ("left", "right", None):
+            with self.subTest(side=side):
+                self.user.side = side
+                self.assertFalse(self.user.has_pillow)
+        self.user.side = "solo"
+        self.mock_eight_device.device_id = "different_pod"
+        self.assertFalse(self.user.has_pillow)
+
+    async def test_solo_pillow_does_not_override_existing_match(self):
+        """Keep the left match even when a solo entry appears first."""
+        self.user.side = "solo"
+        resp = _pillow_resp()
+        resp["devices"].insert(0, {
+            "device": {"side": "solo", "specialization": "pillow"},
+            "currentLevel": 40,
+        })
+        self.mock_eight_device.api_request = AsyncMock(return_value=resp)
+
+        await self.user.update_pillow_data()
+
+        self.assertEqual(self.user.pillow_level, 10)
+
     async def test_pillow_on_the_other_side_only_is_not_mine(self):
         """A partner's pillow must not be surfaced as this user's."""
         resp = {"devices": [{"device": {"deviceId": "pod_1", "specialization": "pod"}, "currentLevel": 0,

@@ -1062,6 +1062,11 @@ class EightUser:  # pylint: disable=too-many-public-methods
         for entry in devices:
             if (entry.get("device") or {}).get("side") == mine:
                 return entry
+        # Solo beds can report either "left" or "solo". Preserve an existing
+        # left match and only accept an explicit solo pillow for a solo user.
+        if len(devices) == 1 and (self.side or "").lower() == "solo":
+            if devices[0]["device"].get("side") == "solo":
+                return devices[0]
         if len(devices) == 1 and not (devices[0].get("device") or {}).get("side"):
             return devices[0]
         _LOGGER.debug(
