@@ -14,7 +14,14 @@ import statistics
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from .constants import APP_API_URL, DATE_FORMAT, DATE_TIME_ISO_FORMAT, CLIENT_API_URL, POSSIBLE_SLEEP_STAGES
+from .constants import (
+    APP_API_URL,
+    DATE_FORMAT,
+    DATE_TIME_ISO_FORMAT,
+    CLIENT_API_URL,
+    POSSIBLE_SLEEP_STAGES,
+    TRANSIENT_ERROR_TYPES,
+)
 from .exceptions import RequestError
 from .util import heating_level_to_temp
 
@@ -1605,7 +1612,11 @@ class EightUser:  # pylint: disable=too-many-public-methods
             try:
                 url = f"{APP_API_URL}v1/users/{self.user_id}/base"
                 self._base_data = await self.device.api_request("GET", url)
-            except RequestError:
+            except RequestError as err:
+                if err.error_type in TRANSIENT_ERROR_TYPES:
+                    # api_request already logged it; keep the last base data.
+                    _LOGGER.debug("Base data unavailable for now: %s", err)
+                    return
                 _LOGGER.warning(
                     "Unable to fetch base data for user %s. This is normal if the user is not paired to a base.",
                     self.user_id,
@@ -1705,7 +1716,11 @@ class EightUser:  # pylint: disable=too-many-public-methods
         try:
             self._player_state = await self.device.api_request("get", url)
         except RequestError as e:
-            _LOGGER.warning(f"Failed to get player state: {e}")
+            if e.error_type in TRANSIENT_ERROR_TYPES:
+                # api_request already logged it.
+                _LOGGER.debug(f"Failed to get player state: {e}")
+            else:
+                _LOGGER.warning(f"Failed to get player state: {e}")
             self._player_state = None
 
     async def fetch_audio_tracks(self) -> None:

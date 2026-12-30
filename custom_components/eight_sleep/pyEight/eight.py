@@ -33,6 +33,7 @@ from .constants import (
     TOKEN_TIME_BUFFER_SECONDS,
     RAW_TO_CELSIUS_MAP,
     RAW_TO_FAHRENHEIT_MAP,
+    TRANSIENT_ERROR_TYPES,
 )
 from .exceptions import RequestError
 from .user import EightUser
@@ -79,6 +80,8 @@ class EightSleep:
 
         self.users: dict[str, EightUser] = {}
         self._alarms_subscription_warned: set[str] = set()
+        # URL -> errorType of a transient condition already warned about.
+        self._transient_error_warned: dict[str, str] = {}
 
         self._user_id: str | None = None
         self._token: Token | None = None
@@ -683,9 +686,20 @@ class EightSleep:
                     else:
                         _LOGGER.warning(error_message)
                         self._alarms_subscription_warned.add(url)
+                elif error.error_type in TRANSIENT_ERROR_TYPES:
+                    # Warn once when the condition starts, not on every poll
+                    # while it lasts (ProxTrigger can last many minutes).
+                    if self._transient_error_warned.get(url) == error.error_type:
+                        _LOGGER.debug(error_message)
+                    else:
+                        _LOGGER.warning(error_message)
+                        self._transient_error_warned[url] = error.error_type
                 else:
                     _LOGGER.error(error_message)
                 raise error
+
+            if self._transient_error_warned.pop(url, None) is not None:
+                _LOGGER.info("API request %s %s succeeded again", method.upper(), url)
 
             # Successful response
             if return_json:
