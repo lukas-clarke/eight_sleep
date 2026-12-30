@@ -1,0 +1,102 @@
+name: Create Release
+run-name: Prepare Eight Sleep ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without v (e.g. 1.0.27 or 1.0.27.beta.1)
+        type: string
+        required: true
+      prerelease:
+        description: Pre-release (commit to beta instead of main)
+        type: boolean
+        default: false
+      draft:
+        description: Save as a draft for review before publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eight-sleep-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  PRERELEASE: ${{ inputs.prerelease }}
+  BRANCH: ${{ inputs.prerelease && 'beta' || 'main' }}
+
+jobs:
+  validate:
+    name: Validate release candidate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require dispatch from main for both release types
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main. Select Pre-release to write to beta."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare candidate manifest
+        run: python .github/scripts/prepare_release.py
+      - name: Validate candidate with hassfest
+        uses: home-assistant/actions/hassfest@master
+
+  tests:
+    needs: validate
+    uses: ./.github/workflows/tests.yaml
+
+  hacs:
+    needs: validate
+    uses: ./.github/workflows/hacs_validate.yaml
+
+  release:
+    name: Tag and create release
+    needs: [tests, hacs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Recheck refs and push the version commit and tag together
+        shell: bash
+        run: |
+          # Checkout can pin origin/main to the dispatch SHA even after main advances.
+          git fetch --tags origin refs/heads/main:refs/remotes/origin/main refs/heads/beta:refs/remotes/origin/beta
+          python .github/scripts/prepare_release.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Keep beta history without carrying old beta versions into main.
+          # The preparation step rejects any other beta-only changes.
+          if [[ "$PRERELEASE" == true ]]; then
+            git merge --no-commit --no-ff -s ours origin/beta
+          fi
+          git add -- custom_components/eight_sleep/manifest.json
+          git commit -m "Bump integration version to $VERSION"
+          git tag "$VERSION"
+          git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/$VERSION"
+      - name: Create GitHub release with generated notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          flags=(--verify-tag --generate-notes --title "$VERSION" --target "$BRANCH")
+          if [[ "$PRERELEASE" == true ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          if [[ "$DRAFT" == true ]]; then
+            flags+=(--draft)
+          fi
+          if ! gh release create "$VERSION" "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "::error::Tag $VERSION was pushed. Check Releases for an existing draft or release, then use that tag to finish manually if needed. Do not retag."
+            exit 1
+          fi
